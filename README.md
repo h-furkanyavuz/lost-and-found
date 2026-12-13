@@ -5,8 +5,13 @@ A platform where students report lost or found belongings on campus, add a photo
 | | |
 |---|---|
 | **Live app** | <https://kind-field-0e4aa820f.6.azurestaticapps.net/> |
-| **Demo video (≤ 10 min)** | ⏳ **PENDING** – the link will be added after recording <!-- TODO: YouTube (unlisted) / OneDrive / Google Drive link --> |
 | **Clouds** | Microsoft Azure + Amazon Web Services (+ Google Analytics 4) |
+
+## Project Demonstration
+
+[![Watch the Campus Lost & Found demonstration on YouTube](https://img.youtube.com/vi/zsxQsGuIfRc/maxresdefault.jpg)](https://youtu.be/zsxQsGuIfRc)
+
+Click the image to watch the demonstration on YouTube (7 min 33 s). It shows the live application, the Azure and AWS resources behind it, the deployment pipeline, Google Analytics and the costs.
 
 ---
 
@@ -101,6 +106,23 @@ flowchart LR
 
 Cosmos DB has its own region because North Europe and West Europe were capacity-restricted for the subscription used. Static Web Apps is offered in only a few regions, and North Europe is not one of them. The Terraform state storage is in North Europe (Azure) and Europe (Stockholm) (AWS).
 
+### Deployed resource names
+
+This deployment uses the name suffix `fyv612`.
+
+| Cloud | Resource | Name |
+|---|---|---|
+| Azure | Resource group | `rg-lostfound-fyv612` |
+| Azure | Static Web App | `swa-lostfound-fyv612` |
+| Azure | Function App | `func-lostfound-fyv612` |
+| Azure | Cosmos DB account | `cosmos-lostfound-fyv612` |
+| Azure | Key Vault | `kv-lostfound-fyv612` |
+| Azure | Function storage account | `stlfapifyv612` |
+| Azure | Application Insights / Log Analytics | `appi-lostfound-fyv612` / `log-lostfound-fyv612` |
+| AWS | S3 media bucket | `lostfound-media-fyv612` |
+| AWS | Thumbnail Lambda | `lostfound-thumbnail-fyv612` |
+| AWS | Secrets Manager secret | `lostfound/cosmos-fyv612` |
+
 ### How the two clouds talk to each other
 
 - **Azure → AWS:** the Azure Function signs S3 URLs with a dedicated IAM user that may only `PutObject`/`GetObject` under `uploads/*` and `thumbnails/*`. Terraform creates its access key and writes it **directly into Azure Key Vault**.
@@ -139,12 +161,12 @@ The full walkthrough is in **[SETUP.md](SETUP.md)**. The project is already depl
 1. Created the Azure, AWS and Google Analytics accounts.
 2. Ran `scripts/bootstrap-azure.sh` and `scripts/bootstrap-aws.sh`. They create a **USD 5 budget alert** on each cloud, the remote state storage and the GitHub OIDC identities, and print the GitHub variables to set. GitHub's ID-based OIDC subjects were then added to both clouds by hand (SETUP.md, Step 5).
 3. Ran `terraform apply` in `infra/entra` from a local machine to create the Entra ID app registration.
-4. Created a GA4 property with a **Web Data Stream** and saved its measurement ID as the GitHub variable `GA_MEASUREMENT_ID`.
+4. Created a GA4 property with a **Web Data Stream** and saved its measurement ID (`G-T2P16LTW15`) as the GitHub variable `GA_MEASUREMENT_ID`.
 5. Added the remaining GitHub variables and merged to `main`. The **Deploy (main)** workflow ran:
    tests → `terraform apply` (Azure) → `terraform apply` (AWS) → deploy API → build and deploy front end.
 6. Added `https://kind-field-0e4aa820f.6.azurestaticapps.net/` as a redirect URI in `infra/entra` and applied again, so sign-in is configured for the live site.
 
-Still to do: after the demo and grading, run the **Destroy environment** workflow.
+The environment stays online for grading. Afterwards, the **Destroy environment** workflow removes it ([SETUP.md](SETUP.md), Step 12).
 
 Pipeline behaviour:
 
@@ -159,8 +181,8 @@ Pipeline behaviour:
 
 | Resource | Created by | Justification |
 |---|---|---|
-| Azure resource group `rg-lostfound-tfstate`, storage account `stlftfstate<suffix>`, container `tfstate` | `scripts/bootstrap-azure.sh` | Terraform needs its remote state backend before it can run (chicken-and-egg). |
-| S3 bucket `lostfound-tfstate-<account-id>` | `scripts/bootstrap-aws.sh` | Same reason: remote state for the AWS stack. |
+| Azure resource group `rg-lostfound-tfstate`, storage account `stlftfstatefyv612`, container `tfstate` | `scripts/bootstrap-azure.sh` | Terraform needs its remote state backend before it can run (chicken-and-egg). |
+| S3 bucket for the AWS state, named `lostfound-tfstate-` plus the AWS account ID | `scripts/bootstrap-aws.sh` | Same reason: remote state for the AWS stack. |
 | User-assigned managed identity `id-lostfound-github`, its federated credentials and role assignments | `scripts/bootstrap-azure.sh`; two ID-based federated credentials added by hand | This is the identity Terraform runs as. It must exist before the pipeline can log in. |
 | IAM OIDC provider for GitHub and the role `lostfound-github-actions` | `scripts/bootstrap-aws.sh`; two ID-based subjects added to the trust policy by hand | Same reason: the deploy identity for AWS. |
 | Budgets (USD 5) on Azure and AWS | bootstrap scripts | The assignment asks for them *before* anything is built. They also survive `terraform destroy`. |
@@ -199,14 +221,13 @@ These figures are **estimates** from public list prices and the expected usage. 
 
 ### Actual cost
 
-⏳ **PENDING** – final screenshots will replace the early ones below after the project has run for a few days. Billing data can appear a day or more after usage, so these do not yet show a full month's cost.
+These are the real billing pages of both accounts on 13 December 2026, less than a day after the deployment. Billing data can appear a day or more after usage, so they are an early snapshot and not a full month's cost.
 
-<!-- TODO: replace both images with later screenshots; set the AWS date range to include December 2026 -->
-**Azure Cost Management**, December 2026, taken on 13 December, less than a day after the deployment. It shows $0.00 accumulated cost and a $0.17 forecast for the month.
+**Azure Cost Management**, December 2026: $0.00 accumulated cost and a $0.17 forecast for the month.
 
 ![Azure cost analysis](docs/cost-azure.png)
 
-**AWS Cost Explorer**, June to November 2026. This period ends **before** the deployment in December 2026, so the $0.00 shown is not the cost of this project.
+**AWS Cost Explorer**, 6 to 12 December 2026: $0.00. The application's AWS resources were deployed on 13 December (UTC), so this period ends just **before** the deployment and does not show the running cost of the project. The expected AWS cost is in the estimate above.
 
 ![AWS Billing / Cost Explorer](docs/cost-aws.png)
 
@@ -215,7 +236,7 @@ These figures are **estimates** from public list prices and the expected usage. 
 - **USD 5 monthly budgets** on both clouds send e-mail alerts at 50% and 100% of actual cost, and when the forecast exceeds 100%. **These budgets are alerts, not spending caps:** they do not stop any resource or block further charges. Billing data is also delayed, so an alert can arrive after the money is spent.
 - No always-on compute, NAT gateways or VMs.
 - Log retention of 7 days (AWS) and 30 days (Azure), with a 0.1 GB daily cap in Azure.
-- `terraform destroy` through the **Destroy environment** workflow after the demo and grading.
+- `terraform destroy` through the **Destroy environment** workflow after grading.
 
 ## 7. Future improvements
 
@@ -235,6 +256,7 @@ AI-assisted development tools were used during the development process where app
 
 ```bash
 # Run each block from the repository root.
+# The example files contain sample values: replace them with those of your own deployment (see SETUP.md).
 
 # API (needs Azure Functions Core Tools v4)
 cd api && cp local.settings.example.json local.settings.json   # fill in values, never commit

@@ -12,10 +12,26 @@ Time needed: about 1–1.5 hours the first time.
 | Entra ID app registration, including the redirect URI of the live site (Steps 6 and 9) | ✅ Done |
 | GA4 property and Web Data Stream (Step 1d) | ✅ Done |
 | Deployment to <https://kind-field-0e4aa820f.6.azurestaticapps.net/> (Step 8) | ✅ Done |
-| Demo video and final cost screenshots (Steps 10 and 11) | ⏳ Pending |
-| Tear-down (Step 12) | ⏳ After the demo and grading |
+| Demo video and cost screenshots in [README.md](README.md) (the AWS screenshot covers 6 to 12 December 2026, just before the deployment) | ✅ Done |
+
+The environment stays online for grading. Step 12 describes how to remove it afterwards.
 
 **Regions:** North Europe (`northeurope`) for the general Azure resources, Sweden Central (`swedencentral`) for Cosmos DB, East US 2 (`eastus2`) for Static Web Apps and Europe (Stockholm) (`eu-north-1`) for AWS.
+
+### Values you supply yourself
+
+This guide is reusable, so its commands and the `*.example` files contain sample values. They are **not** unfinished parts of this project. Replace them with your own values when you deploy your own copy:
+
+| In this guide and the example files | What to enter | Value in the current deployment |
+|---|---|---|
+| `<suffix>`, `jd7421`, `abc123` | Your name suffix (Step 2) | `fyv612` |
+| `G-XXXXXXXXXX` | Your GA4 Measurement ID (Step 1d) | `G-T2P16LTW15` |
+| `<owner>/<repo>`, `jane-doe/lost-and-found` | Your GitHub repository | `h-furkanyavuz/lost-and-found` |
+| `stlftfstateXXXXX` | Azure state storage account (printed in Step 4) | `stlftfstatefyv612` |
+| `<account-id>`, `123456789012`, `XXXXXXXXXXXX` | Your 12-digit AWS account ID | Not published here |
+| `00000000-0000-0000-0000-000000000000`, `<client id>`, `<tenant id>` | Your Entra client and tenant IDs (Step 6) | Stored as GitHub variables |
+
+Other text in angle brackets, such as `<your e-mail>`, describes what to enter. Do not reuse this project's suffix or Measurement ID: most resource names must be globally unique, and your visits would be counted in this project's analytics.
 
 ---
 
@@ -72,8 +88,8 @@ Close and reopen the terminal afterwards. Check with `terraform -version`, `az v
 
 1. Go to <https://analytics.google.com> → *Start measuring*.
 2. Create an account and a property, e.g. `Lost and Found` and `Lost and Found web`. Pick your time zone and currency.
-3. Choose platform **Web** to create a **Web Data Stream**. Enter the site's URL. If you don't know it yet, use a placeholder and correct it in Step 9. Stream name: e.g. `web`.
-4. Copy the **Measurement ID** (`G-XXXXXXXXXX`). This is **`GA_MEASUREMENT_ID`**. It is not a secret.
+3. Choose platform **Web** to create a **Web Data Stream**. Enter the site's URL. If you don't know it yet, enter any valid URL and correct it in Step 9. Stream name: e.g. `web`.
+4. Copy the **Measurement ID** (format `G-XXXXXXXXXX`). This is **`GA_MEASUREMENT_ID`**. It is not a secret.
 5. Optional: *Admin → Events* → after the first upload, mark `upload_photo` as a **key event**.
 
 ---
@@ -222,7 +238,7 @@ Optional variables. The defaults match the current deployment, where the three l
 | `AZURE_SWA_LOCATION` | `eastus2` | Your subscription does not allow this region. Must be one of westeurope, eastus2, centralus, westus2, eastasia |
 | `COSMOS_FREE_TIER` | `true` | Set to `false` if the free tier is already used in your subscription (uses serverless billing, which has no free tier but costs little at this usage) |
 
-With `gh`, you can set any variable like this: `gh variable set GA_MEASUREMENT_ID -b G-XXXXXXXXXX`
+With `gh`, you can set any variable like this: `gh variable set GA_MEASUREMENT_ID -b G-XXXXXXXXXX` (use your own Measurement ID)
 
 **No GitHub *secrets* are needed.**
 
@@ -261,9 +277,11 @@ Open the site → **Sign in** → accept the consent prompt → create a report 
 
 ---
 
-## Step 10 – What to show in the demo video
+## Step 10 – Check that everything works
 
-| Part | Where to click |
+Use this table to check a deployment or to prepare a demonstration.
+
+| Part | Where to look |
 |---|---|
 | Entra sign-in | The site → *Sign in with Microsoft* |
 | Feature using the database | Create a report; search for it; *Mark as recovered*. Optional: portal → Cosmos DB → *Data Explorer* → `lostfound/reports` |
@@ -281,24 +299,27 @@ Open the site → **Sign in** → accept the consent prompt → create a report 
 >   --assignee "$(az ad signed-in-user show --query id -o tsv | tr -d '\r')" \
 >   --scope "$(az keyvault show -n kv-lostfound-<suffix> --query id -o tsv | tr -d '\r')"
 > ```
-> Do not show secret values in the recording.
+> Never show secret values in a recording or screenshot.
 
 ---
 
-## Step 11 – Complete the pending README items
+## Step 11 – Update the documentation for a new environment
 
-The **Live app** URL is already filled in. Search `README.md` for `PENDING` and `TODO`:
+> **Already done for the current deployment.**
 
-1. **Demo video** link: YouTube *Unlisted*, OneDrive or Google Drive with "anyone with the link".
-2. **Cost screenshots**: replace the early versions of `docs/cost-azure.png` and `docs/cost-aws.png` after a few days, using the real billing pages (Step 10). In AWS Cost Explorer, set the date range to include the deployment month (December 2026), because the default range can leave out the current month. Hide account IDs and e-mail addresses. Then update the text next to the images.
+In `README.md`, update:
 
-Commit and push. Pushes that only change `.md` files and `docs/` don't trigger a deployment.
+1. The **Live app** URL and the **Project Demonstration** link.
+2. The [deployed resource names](README.md#deployed-resource-names), the regions and the Measurement ID.
+3. The cost screenshots `docs/cost-azure.png` and `docs/cost-aws.png`, and the text next to them. In AWS Cost Explorer, set the date range to include the current month, because the default range can leave it out. Hide account IDs and e-mail addresses.
+
+Commit and push. Pushes to `main` that only change `.md` files and `docs/` don't trigger a deployment.
 
 ---
 
-## Step 12 – Tear down after the demo and grading
+## Step 12 – Tear down after grading
 
-> This takes the live site offline. Wait until the grader no longer needs the URL and the cost screenshots are saved.
+> This takes the live site offline. Wait until the grader no longer needs the URL.
 
 GitHub → **Actions → Destroy environment → Run workflow** → type `destroy`.
 This removes everything the `infra/aws` and `infra/azure` stacks created. The Entra ID app registration and the bootstrap resources (state storage, OIDC identities, budgets) stay and cost almost nothing. To remove those too, run these commands from the project folder. Destroy `infra/entra` first, because its state is in the storage account that the next command deletes:
@@ -331,7 +352,7 @@ As long as the bootstrap resources and the app registration still exist, you can
 | `AADSTS50011` redirect URI mismatch | Do Step 9. The URI must match exactly, including the trailing `/`. |
 | `AADSTS50020` / account does not exist in the tenant | The app is single-tenant. Add the account as a user or guest in the tenant (Step 6). |
 | GitHub Actions cannot log in to Azure or AWS (no matching federated identity / not authorized to assume the role) | The OIDC subject is not registered. Compare the subject in the error or log with the federated credentials and the IAM trust policy (Step 5). |
-| `terraform plan` (Azure) always shows an in-place change of the Function App | Expected and harmless: the provider does not read back the empty `AzureWebJobsStorage` setting (see `infra/azure/function.tf`). |
+| `terraform plan` (Azure) always shows "0 to add, 2 to change, 0 to destroy" | Expected: nothing is added or destroyed. Function App: the provider does not read back the empty `AzureWebJobsStorage` setting (see `infra/azure/function.tf`). Static Web App: the deployment records the repository URL and branch on the app, and Terraform does not manage them. |
 | `AADSTS65001` / consent required | Accept the consent prompt. If your tenant blocks user consent, an admin must grant consent: *Entra ID → App registrations → Lost & Found Campus → API permissions → Grant admin consent*. |
 | API returns 401 | Check that `ENTRA_CLIENT_ID`/`ENTRA_TENANT_ID` match the app registration, then redeploy. |
 | API returns 500 right after the first deploy | Key Vault references can take a few minutes. Function App → *Environment variables* should show green ticks; restart the app if needed. |
