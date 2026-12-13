@@ -4,15 +4,15 @@ A platform where students report lost or found belongings on campus, add a photo
 
 | | |
 |---|---|
-| **Live app** | `<!-- TODO: https://<your-static-web-app>.azurestaticapps.net -->` |
-| **Demo video (≤ 10 min)** | `<!-- TODO: YouTube (unlisted) / OneDrive / Google Drive link -->` |
+| **Live app** | <https://kind-field-0e4aa820f.6.azurestaticapps.net/> |
+| **Demo video (≤ 10 min)** | ⏳ **PENDING** – the link will be added after recording <!-- TODO: YouTube (unlisted) / OneDrive / Google Drive link --> |
 | **Clouds** | Microsoft Azure + Amazon Web Services (+ Google Analytics 4) |
 
 ---
 
 ## 1. Features
 
-- Sign in with a **Microsoft Entra ID** (university) account
+- Sign in with a **Microsoft Entra ID** account (single tenant: the account must be a user or guest in the project's tenant)
 - Create **lost** or **found** reports with a title, category, date, **location** and **description**
 - Upload a **photo** – it goes straight to a private S3 bucket; an AWS Lambda creates a **thumbnail** and updates the report
 - **Search** reports by keyword, type, category and status
@@ -78,19 +78,30 @@ flowchart LR
 | Component | Cloud / service | Why |
 |---|---|---|
 | Web interface | **Azure Static Web Apps** (Free) | Free global hosting with HTTPS, simple deploy from GitHub Actions, security headers via `staticwebapp.config.json`. |
-| Authentication | **Microsoft Entra ID** app registration | Students already have a university Microsoft account; MSAL.js in the browser, JWT validation (signature, audience, issuer, scope) in the API. |
-| Backend API | **Azure Functions – Flex Consumption** | Scales to zero, pay per execution with a monthly free grant, managed identity for Key Vault and storage, close to Cosmos DB. |
-| Database | **Azure Cosmos DB for NoSQL** (free tier) | 1000 RU/s and 25 GB free forever; schemaless JSON suits reports; `patch` operations make the Lambda update cheap. |
-| Secrets (Azure) | **Azure Key Vault** (RBAC) | App settings only contain `@Microsoft.KeyVault(...)` references, resolved by the platform with the Function's managed identity. |
+| Authentication | **Microsoft Entra ID** app registration | Suits a campus, where students typically already have a Microsoft account. This deployment uses the project's own tenant. MSAL.js in the browser, JWT validation (signature, audience, issuer, scope) in the API. |
+| Backend API | **Azure Functions – Flex Consumption** | Scales to zero, pay per execution with a monthly free grant on eligible subscriptions, managed identity for Key Vault and storage. |
+| Database | **Azure Cosmos DB for NoSQL** (free tier) | First 1000 RU/s and 25 GB free for the lifetime of the account (one free-tier account per subscription); schemaless JSON suits reports; `patch` operations make the Lambda update cheap. |
+| Secrets (Azure) | **Azure Key Vault** (RBAC) | Secret app settings contain only `@Microsoft.KeyVault(...)` references, resolved by the platform with the Function's managed identity. |
 | Object storage | **AWS S3** (private, SSE, TLS-only policy) | Cheap and durable, presigned URLs let the browser upload directly, native event notifications to Lambda. |
 | Serverless function | **AWS Lambda** (S3 event trigger) | Runs only when a photo is uploaded, free tier of 1M requests/month, scales to zero. |
 | Secrets (AWS) | **AWS Secrets Manager** | Holds the Cosmos DB key the Lambda needs; the Lambda role may read only that one secret. |
-| Monitoring | Application Insights + CloudWatch Logs | Short retention and a daily cap to stay free. |
+| Monitoring | Application Insights + CloudWatch Logs | Short retention (30 days in Azure, 7 days in AWS) and a 0.1 GB daily cap in Azure keep the cost low. |
 | Analytics | **Google Analytics 4** | Page views plus the custom events `login`, `report_created`, `upload_photo`, `search_reports`, `contact_poster`, `item_recovered`. |
 | IaC | **Terraform**, one stack per cloud, remote state (Azure Storage / S3 with native locking) | `infra/azure`, `infra/aws`, `infra/entra`. |
 | CI/CD | **GitHub Actions** with **OIDC** to Azure and AWS | No cloud credentials are stored in GitHub at all. |
 
-**How the two clouds talk to each other**
+### Deployment regions
+
+| Resources | Region | Terraform variable |
+|---|---|---|
+| Azure general resources (resource group, Functions, Key Vault, storage, Log Analytics, Application Insights) | North Europe (`northeurope`) | `location` in `infra/azure` |
+| Azure Cosmos DB | Sweden Central (`swedencentral`) | `cosmos_location` in `infra/azure` |
+| Azure Static Web Apps | East US 2 (`eastus2`) | `swa_location` in `infra/azure` |
+| AWS (S3, Lambda, Secrets Manager, CloudWatch Logs) | Europe (Stockholm) (`eu-north-1`) | `aws_region` in `infra/aws` |
+
+Cosmos DB has its own region because North Europe and West Europe were capacity-restricted for the subscription used. Static Web Apps is offered in only a few regions, and North Europe is not one of them. The Terraform state storage is in North Europe (Azure) and Europe (Stockholm) (AWS).
+
+### How the two clouds talk to each other
 
 - **Azure → AWS:** the Azure Function signs S3 URLs with a dedicated IAM user that may only `PutObject`/`GetObject` under `uploads/*` and `thumbnails/*`. Terraform creates its access key and writes it **directly into Azure Key Vault**.
 - **AWS → Azure:** the Lambda updates the report document in Cosmos DB. Terraform reads the Cosmos endpoint and key from Azure and stores them in **AWS Secrets Manager**.
@@ -102,7 +113,7 @@ flowchart LR
 api/                 Azure Functions API (Node 22, @azure/functions v4) + unit tests
 lambdas/thumbnail/   S3-triggered Lambda (jimp + @azure/cosmos) + unit tests
 frontend/            Vite + vanilla JS SPA, MSAL.js, GA4
-infra/entra/         Terraform: Entra ID app registration (applied once, locally)
+infra/entra/         Terraform: Entra ID app registration (applied locally)
 infra/azure/         Terraform: RG, Cosmos DB, Key Vault, Functions, Static Web App, monitoring
 infra/aws/           Terraform: S3, Lambda, Secrets Manager, IAM, cross-cloud link
 scripts/             one-time bootstrap for remote state, OIDC and budgets
@@ -112,35 +123,37 @@ SETUP.md             step-by-step guide: accounts, IDs and first deployment
 ## 4. Security
 
 - **No secrets in code, in the repository or in plain app settings.** GitHub stores only *variables* (IDs and names); cloud access uses OIDC federation.
-- Function app settings hold Key Vault references only. Its host storage uses its managed identity (`AzureWebJobsStorage__accountName`), so there is no connection string.
+- Secrets in the Function app settings are Key Vault references only; the other settings are non-secret configuration. Its host storage uses its managed identity (`AzureWebJobsStorage__accountName`), so there is no connection string.
 - The Static Web Apps deployment token is fetched at deploy time with the OIDC identity and masked in the logs. It is never stored.
 - Every API endpoint except `/api/health` requires a valid Entra ID access token with the `access_as_user` scope. Only the author can upload a photo or close a report.
 - The S3 bucket blocks all public access, enforces TLS and is encrypted. Objects are reachable only through short-lived presigned URLs.
 - Least-privilege IAM: the Lambda may read `uploads/*`, write `thumbnails/*` and read one secret; the API's IAM user may only touch the two prefixes.
 - Cosmos DB queries are parameterised. Input is validated and length-limited.
 - Content-Security-Policy and other security headers are set on the front end.
-- Terraform state is in private, encrypted, versioned storage that only the deploy identity and the team can access.
+- Terraform state is in private, encrypted, versioned storage that only the deploy identity and the project owner can access.
 
 ## 5. How to deploy
 
-The full walkthrough is in **[SETUP.md](SETUP.md)**. In short:
+The full walkthrough is in **[SETUP.md](SETUP.md)**. The project is already deployed. These steps were followed:
 
-1. Create the accounts and a **USD 5 budget alert** on each cloud (the bootstrap scripts do this).
-2. `scripts/bootstrap-azure.sh` and `scripts/bootstrap-aws.sh` create the remote state storage and the GitHub OIDC identities, and print the GitHub variables to set.
-3. `infra/entra`: `terraform apply` once from your machine to create the Entra ID app registration.
-4. Create a GA4 property and copy its measurement ID.
-5. Add the GitHub variables, push to `main`, and the **Deploy** workflow runs:
-   `terraform apply` (Azure) → `terraform apply` (AWS) → deploy API → build and deploy front end.
-6. Add the Static Web App URL as a redirect URI in `infra/entra` and apply again.
-7. After the demo, run the **Destroy environment** workflow.
+1. Created the Azure, AWS and Google Analytics accounts.
+2. Ran `scripts/bootstrap-azure.sh` and `scripts/bootstrap-aws.sh`. They create a **USD 5 budget alert** on each cloud, the remote state storage and the GitHub OIDC identities, and print the GitHub variables to set. GitHub's ID-based OIDC subjects were then added to both clouds by hand (SETUP.md, Step 5).
+3. Ran `terraform apply` in `infra/entra` from a local machine to create the Entra ID app registration.
+4. Created a GA4 property with a **Web Data Stream** and saved its measurement ID as the GitHub variable `GA_MEASUREMENT_ID`.
+5. Added the remaining GitHub variables and merged to `main`. The **Deploy (main)** workflow ran:
+   tests → `terraform apply` (Azure) → `terraform apply` (AWS) → deploy API → build and deploy front end.
+6. Added `https://kind-field-0e4aa820f.6.azurestaticapps.net/` as a redirect URI in `infra/entra` and applied again, so sign-in is configured for the live site.
+
+Still to do: after the demo and grading, run the **Destroy environment** workflow.
 
 Pipeline behaviour:
 
 | Event | What runs |
 |---|---|
 | Pull request to `main` | API and Lambda unit tests, front-end build, `terraform fmt`/`validate`, `terraform plan` for Azure and AWS, posted as PR comments |
-| Merge / push to `main` | tests → `terraform apply` Azure → `terraform apply` AWS → deploy Functions (with a health check) → deploy Static Web App |
-| Manual (`workflow_dispatch`) | **Destroy environment** (`terraform destroy` AWS, then Azure) |
+| Merge / push to `main` (changes to only `.md` files or `docs/` are skipped) | tests → `terraform apply` Azure → `terraform apply` AWS → deploy Functions (with a health check) → deploy Static Web App |
+| Manual (`workflow_dispatch`) | **Deploy (main)**: same steps as a push to `main` |
+| Manual (`workflow_dispatch`), confirmed by typing `destroy` | **Destroy environment** (`terraform destroy` AWS, then Azure) |
 
 ### Resources created outside Terraform (and why)
 
@@ -148,41 +161,63 @@ Pipeline behaviour:
 |---|---|---|
 | Azure resource group `rg-lostfound-tfstate`, storage account `stlftfstate<suffix>`, container `tfstate` | `scripts/bootstrap-azure.sh` | Terraform needs its remote state backend before it can run (chicken-and-egg). |
 | S3 bucket `lostfound-tfstate-<account-id>` | `scripts/bootstrap-aws.sh` | Same reason: remote state for the AWS stack. |
-| User-assigned managed identity `id-lostfound-github`, its federated credentials and role assignments | `scripts/bootstrap-azure.sh` | This is the identity Terraform runs as. It must exist before the pipeline can log in. |
-| IAM OIDC provider for GitHub and the role `lostfound-github-actions` | `scripts/bootstrap-aws.sh` | Same reason: the deploy identity for AWS. |
+| User-assigned managed identity `id-lostfound-github`, its federated credentials and role assignments | `scripts/bootstrap-azure.sh`; two ID-based federated credentials added by hand | This is the identity Terraform runs as. It must exist before the pipeline can log in. |
+| IAM OIDC provider for GitHub and the role `lostfound-github-actions` | `scripts/bootstrap-aws.sh`; two ID-based subjects added to the trust policy by hand | Same reason: the deploy identity for AWS. |
 | Budgets (USD 5) on Azure and AWS | bootstrap scripts | The assignment asks for them *before* anything is built. They also survive `terraform destroy`. |
 | Entra ID app registration | Terraform (`infra/entra`), applied locally | It *is* Terraform with remote state. It is applied by a person because creating app registrations needs directory permissions the CI identity intentionally does not have. |
-| GA4 property and web data stream | Google Analytics UI | Not an Azure/AWS resource, and it is free. |
+| Action group `Application Insights Smart Detection` | Azure, automatically | Azure adds it alongside Application Insights. It is not defined in the project's code. |
+| GA4 property and Web Data Stream | Google Analytics UI | Not an Azure/AWS resource, and standard GA4 is free. |
 | GitHub repository variables | GitHub UI or `gh` | Configuration of the pipeline itself. |
 
 ## 6. Cost
 
-All services use free tiers or scale to zero. Regions: North Europe (Azure), Sweden Central (Cosmos DB), East US 2 (Static Web Apps), eu-north-1 (AWS).
+### Estimated cost
+
+These figures are **estimates** from public list prices and the expected usage. They are not billing data. Prices vary by region and can change. The regions are listed in [section 2](#deployment-regions).
 
 | Service | Pricing / free allowance | Expected usage | Est. monthly cost |
 |---|---|---|---|
 | Azure Static Web Apps | Free plan | 1 app | $0.00 |
-| Azure Functions Flex Consumption | Monthly free grant (on-demand executions and GB-s) | a few thousand requests | $0.00 |
-| Cosmos DB | Free tier: 1000 RU/s + 25 GB | 400 RU/s shared, < 1 GB | $0.00 |
+| Azure Functions Flex Consumption | Free grant on eligible paid subscriptions: 250,000 executions + 100,000 GB-s per month | a few thousand requests | $0.00 |
+| Cosmos DB | Free tier: first 1000 RU/s + 25 GB, one account per subscription | 400 RU/s shared, < 1 GB | $0.00 |
 | Key Vault (Standard) | $0.03 per 10,000 operations | < 1,000 operations | < $0.01 |
 | Storage (function package and state) | ~$0.02 per GB | < 100 MB | < $0.01 |
-| Log Analytics / App Insights | first 5 GB free, capped at 0.1 GB/day | < 100 MB | $0.00 |
+| Log Analytics / App Insights | First 5 GB per month free per billing account; capped at 0.1 GB/day | < 100 MB | $0.00 |
 | S3 | ~$0.023 per GB, requests ~$0.005/1k | < 100 MB, < 1k requests | < $0.01 |
-| Lambda | 1M requests + 400,000 GB-s free every month | < 1,000 invocations | $0.00 |
-| Secrets Manager | $0.40 per secret per month (30-day free trial) | 1 secret | ≤ $0.40 |
-| CloudWatch Logs | 5 GB free | < 10 MB, 7-day retention | $0.00 |
-| Google Analytics 4 | free | — | $0.00 |
-| **Total** | | | **≈ $0.40 / month, well under the $30 limit** |
+| Lambda | Free tier: 1M requests + 400,000 GB-s per month | < 1,000 invocations | $0.00 |
+| Secrets Manager | $0.40 per secret per month + $0.05 per 10,000 API calls | 1 secret, < 1,000 calls | $0.40 |
+| CloudWatch Logs | 5 GB per month free | < 10 MB, 7-day retention | $0.00 |
+| Google Analytics 4 | Free (standard version) | — | $0.00 |
+| **Estimated total** | | | **≈ $0.40 / month, well under the $30 limit** |
 
-**Actual cost screenshot:**
+**Assumptions**
 
-<!-- TODO: add screenshots after the project has run for a few days -->
+- **AWS Secrets Manager** is the main expected cost: **$0.40 per month for one secret, assuming no applicable credits**. AWS credits, if the account has them, may cover it.
+- **Free allowances depend on eligibility and usage.** They can depend on the account or subscription type, the account's age, and what else runs in the same account. Usage above an allowance, or without one, is charged at the normal rate or deducted from available credits.
+- **The hosting is not permanently free.** The Azure subscription is a free-trial subscription, whose credit expires after 30 days. To stay online after that, it must be upgraded to pay-as-you-go. The AWS account is on the AWS Free plan, which is also limited in time. After either change, usage outside the free allowances is billed.
+- The $0.00 rows assume that the allowance applies and that usage stays within it. Cosmos DB depends on this most, because its 400 RU/s are provisioned around the clock and would be billed by the hour without the free tier.
+
+### Actual cost
+
+⏳ **PENDING** – final screenshots will replace the early ones below after the project has run for a few days. Billing data can appear a day or more after usage, so these do not yet show a full month's cost.
+
+<!-- TODO: replace both images with later screenshots; set the AWS date range to include December 2026 -->
+**Azure Cost Management**, December 2026, taken on 13 December, less than a day after the deployment. It shows $0.00 accumulated cost and a $0.17 forecast for the month.
+
 ![Azure cost analysis](docs/cost-azure.png)
+
+**AWS Cost Explorer**, June to November 2026. This period ends **before** the deployment in December 2026, so the $0.00 shown is not the cost of this project.
+
 ![AWS Billing / Cost Explorer](docs/cost-aws.png)
 
-Cost controls: $5 budget alerts on both accounts, no always-on compute, no NAT gateways or VMs, log retention of 7–30 days with daily caps, and `terraform destroy` after the recording.
+### Cost controls
 
-## 7. What we would improve
+- **USD 5 monthly budgets** on both clouds send e-mail alerts at 50% and 100% of actual cost, and when the forecast exceeds 100%. **These budgets are alerts, not spending caps:** they do not stop any resource or block further charges. Billing data is also delayed, so an alert can arrive after the money is spent.
+- No always-on compute, NAT gateways or VMs.
+- Log retention of 7 days (AWS) and 30 days (Azure), with a 0.1 GB daily cap in Azure.
+- `terraform destroy` through the **Destroy environment** workflow after the demo and grading.
+
+## 7. Future improvements
 
 - Replace the API's IAM user and access key with **workload identity federation** (the Function's managed identity token exchanged through `AssumeRoleWithWebIdentity`), so there are no long-lived AWS keys at all.
 - Separate **read-only plan identities** for pull requests and custom least-privilege policies instead of `PowerUserAccess`/`Contributor`.
@@ -190,18 +225,17 @@ Cost controls: $5 budget alerts on both accounts, no always-on compute, no NAT g
 - Notifications (e-mail through Azure Communication Services) when someone wants to contact you, instead of revealing contact details.
 - A staging environment with Terraform workspaces, and Playwright end-to-end tests in the pipeline.
 
-## 8. Team and contributions
+## 8. Project Contributions
 
-<!-- TODO: fill in -->
-| Member | Contribution |
-|---|---|
-| `<Name 1>` | e.g. Azure Terraform stack, Functions API, Entra ID authentication |
-| `<Name 2>` | e.g. AWS Terraform stack, thumbnail Lambda, S3 integration |
-| `<Name 3>` | e.g. Front end, GA4 events, CI/CD workflows, README and video |
+This is an individual project completed by one student. The sole student contributor was responsible for project planning, application development and integration, cloud infrastructure configuration, deployment, testing, and documentation.
+
+AI-assisted development tools were used during the development process where applicable.
 
 ## 9. Running locally (optional)
 
 ```bash
+# Run each block from the repository root.
+
 # API (needs Azure Functions Core Tools v4)
 cd api && cp local.settings.example.json local.settings.json   # fill in values, never commit
 npm install && npm start
@@ -211,5 +245,5 @@ cd frontend && cp .env.example .env.local   # VITE_API_BASE_URL=http://localhost
 npm install && npm run dev                  # http://localhost:5173
 
 # Tests
-(cd api && npm test) && (cd lambdas/thumbnail && npm test)
+(cd api && npm ci && npm test) && (cd lambdas/thumbnail && npm ci && npm test)
 ```

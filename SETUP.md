@@ -1,8 +1,21 @@
 # Setup guide – accounts, IDs and the first deployment
 
-This guide fills in every blank the project needs. You will **not** create a single API key or password that goes into GitHub: GitHub logs in to Azure and AWS with **OIDC**. The values you collect are IDs and names, stored as GitHub **variables**.
+This guide explains how the project was set up and how to repeat it in new accounts. You will **not** create a single API key or password that goes into GitHub: GitHub logs in to Azure and AWS with **OIDC**. The values you collect are IDs and names, stored as GitHub **variables**.
 
 Time needed: about 1–1.5 hours the first time.
+
+### Status of the current deployment (13 December 2026)
+
+| Item | Status |
+|---|---|
+| Azure and AWS bootstrap, budgets, GitHub variables (Steps 4, 5 and 7) | ✅ Done |
+| Entra ID app registration, including the redirect URI of the live site (Steps 6 and 9) | ✅ Done |
+| GA4 property and Web Data Stream (Step 1d) | ✅ Done |
+| Deployment to <https://kind-field-0e4aa820f.6.azurestaticapps.net/> (Step 8) | ✅ Done |
+| Demo video and final cost screenshots (Steps 10 and 11) | ⏳ Pending |
+| Tear-down (Step 12) | ⏳ After the demo and grading |
+
+**Regions:** North Europe (`northeurope`) for the general Azure resources, Sweden Central (`swedencentral`) for Cosmos DB, East US 2 (`eastus2`) for Static Web Apps and Europe (Stockholm) (`eu-north-1`) for AWS.
 
 ---
 
@@ -11,9 +24,9 @@ Time needed: about 1–1.5 hours the first time.
 Open **PowerShell** and run:
 
 ```powershell
-winget install --id Git.Git -e                 # already installed on your PC
-winget install --id OpenJS.NodeJS.LTS -e       # Node 22+ (you have Node 26, which also works)
-winget install --id Hashicorp.Terraform -e
+winget install --id Git.Git -e                 # includes Git Bash
+winget install --id OpenJS.NodeJS.LTS -e       # Node 22 or newer
+winget install --id Hashicorp.Terraform -e     # 1.10 or newer (the pipeline uses 1.13.4)
 winget install --id Microsoft.AzureCLI -e
 winget install --id Amazon.AWSCLI -e
 winget install --id GitHub.cli -e              # optional, but it sets the GitHub variables for you
@@ -30,11 +43,11 @@ Close and reopen the terminal afterwards. Check with `terraform -version`, `az v
 ### 1a. GitHub
 1. Sign in or sign up at <https://github.com>.
 2. Create a new repository, e.g. `lost-and-found`. It can be **public**, or **private** and shared with the instructor (*Settings → Collaborators*).
-3. Optional but recommended: *Settings → Code security* → enable **Secret scanning** and **Push protection**.
+3. Optional but recommended: *Settings → Code security* → enable **Secret scanning** and **Push protection** (free for public repositories; private ones may need a paid plan).
 4. Your repository name in `owner/repo` form (e.g. `jane-doe/lost-and-found`) is your **`GITHUB_REPO`**.
 
 ### 1b. Microsoft Azure
-1. Go to <https://azure.microsoft.com/free/students> and sign up with your **university e-mail**. You get **USD 100 credit** without a credit card. If you are not eligible, use the normal free account at <https://azure.microsoft.com/free>.
+1. Go to <https://azure.microsoft.com/free/students> and sign up with your **university e-mail**. You get **USD 100 credit** without a credit card. If you are not eligible, use the normal free account at <https://azure.microsoft.com/free>. The current deployment uses the normal free account. Its credit expires after 30 days, and you must then upgrade to pay-as-you-go to keep the app running.
 2. Sign in from the terminal:
    ```bash
    az login
@@ -55,9 +68,11 @@ Close and reopen the terminal afterwards. Check with `terraform -version`, `az v
 4. Check it works: `aws sts get-caller-identity`
 
 ### 1d. Google Analytics 4 → **`GA_MEASUREMENT_ID`**
+> **Already done for the current deployment.** The Web Data Stream exists, its measurement ID is stored in the GitHub variable `GA_MEASUREMENT_ID`, and the live site uses it. Follow these steps only for a new environment.
+
 1. Go to <https://analytics.google.com> → *Start measuring*.
-2. Account name: `Lost and Found`. Property name: `Lost and Found web`. Pick your time zone and currency.
-3. Choose platform **Web**. Website URL: use `example.azurestaticapps.net` for now (you can edit it later). Stream name: `web`.
+2. Create an account and a property, e.g. `Lost and Found` and `Lost and Found web`. Pick your time zone and currency.
+3. Choose platform **Web** to create a **Web Data Stream**. Enter the site's URL. If you don't know it yet, use a placeholder and correct it in Step 9. Stream name: e.g. `web`.
 4. Copy the **Measurement ID** (`G-XXXXXXXXXX`). This is **`GA_MEASUREMENT_ID`**. It is not a secret.
 5. Optional: *Admin → Events* → after the first upload, mark `upload_photo` as a **key event**.
 
@@ -71,7 +86,7 @@ Azure and AWS need globally unique names. Choose **3–8 lowercase letters or di
 
 ## Step 3 – Put the code on GitHub
 
-From the project folder (`Found the Lost`) in Git Bash:
+From the project folder in Git Bash:
 
 ```bash
 git init -b main
@@ -91,14 +106,14 @@ The first push starts the **Deploy** workflow, which will fail because the varia
 In **Git Bash**, after `az login`:
 
 ```bash
-cd "/c/Users/justf/Desktop/Found the Lost"
+cd "<path to the project folder>"
 gh auth login        # optional: lets the script set the GitHub variables for you
 
 GITHUB_REPO=<owner>/<repo> NAME_SUFFIX=<suffix> BUDGET_EMAIL=<your e-mail> \
   ./scripts/bootstrap-azure.sh
 ```
 
-The script creates the **USD 5 budget alert**, the Terraform state storage account, the managed identity `id-lostfound-github` with federated credentials for `main` and pull requests, and its roles. At the end it prints:
+The script creates the **USD 5 budget alert** (an e-mail alert, **not** a spending cap), the Terraform state storage account, the managed identity `id-lostfound-github` with federated credentials for `main` and pull requests, and its roles. At the end it prints:
 
 | Variable | Example |
 |---|---|
@@ -128,13 +143,38 @@ It prints:
 | `AWS_REGION` | `eu-north-1` |
 | `TFSTATE_S3_BUCKET` | `lostfound-tfstate-123456789012` |
 
-AWS asks you to confirm the budget e-mail subscription. Click the link in the e-mail.
+This budget is also an alert, **not** a spending cap. AWS may ask you to verify the e-mail address for budget alerts. Sign in to the AWS account and open the link in the e-mail soon, because it expires after 12 hours. Unverified addresses receive no alerts.
+
+### Add GitHub's ID-based OIDC subjects
+
+GitHub can identify a repository in its OIDC tokens by name (`repo:<owner>/<repo>:…`) or by name plus permanent ID (`repo:<owner>@<owner-id>/<repo>@<repo-id>:…`). The bootstrap scripts register only the first form. For the current deployment, the second form was added by hand on both clouds, so logins work with either one.
+
+1. Get the ID-based name of your repository:
+   ```bash
+   gh api repos/<owner>/<repo> --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'
+   ```
+2. **Azure:** add two federated credentials to the managed identity:
+   ```bash
+   export MSYS_NO_PATHCONV=1      # Git Bash only: do not rewrite the arguments
+   REPO_ID="<owner>@<owner-id>/<repo>@<repo-id>"
+   az identity federated-credential create --name gh-main-immutable \
+     --identity-name id-lostfound-github -g rg-lostfound-tfstate \
+     --issuer "https://token.actions.githubusercontent.com" \
+     --subject "repo:${REPO_ID}:ref:refs/heads/main" --audiences "api://AzureADTokenExchange"
+   az identity federated-credential create --name gh-pr-immutable \
+     --identity-name id-lostfound-github -g rg-lostfound-tfstate \
+     --issuer "https://token.actions.githubusercontent.com" \
+     --subject "repo:${REPO_ID}:pull_request" --audiences "api://AzureADTokenExchange"
+   ```
+3. **AWS:** IAM → Roles → `lostfound-github-actions` → *Trust relationships* → *Edit trust policy*. Add the same two subjects to the `token.actions.githubusercontent.com:sub` list and keep the existing entries. Running `bootstrap-aws.sh` again does not overwrite this policy.
 
 ---
 
 ## Step 6 – Create the Entra ID app registration → **`ENTRA_CLIENT_ID`**, **`ENTRA_TENANT_ID`**
 
-This is Terraform with remote state, applied once from your computer with your own `az login`:
+> **Already done for the current deployment**, including the redirect URI of the live site (Step 9).
+
+This is Terraform with remote state, applied from your computer with your own `az login`:
 
 ```bash
 cd infra/entra
@@ -145,6 +185,8 @@ terraform output
 ```
 
 Copy `client_id` → **`ENTRA_CLIENT_ID`** and `tenant_id` → **`ENTRA_TENANT_ID`**. The tenant ID is normally the same as `AZURE_TENANT_ID`.
+
+The app is **single-tenant** (`AzureADMyOrg`): only users and guests of this tenant can sign in. Add testers, including the instructor if needed, under *Entra ID → Users → New user*.
 
 > **"Insufficient privileges" error?** Your university may block students from registering apps. Options:
 > (a) ask IT for the "Application Developer" role, or
@@ -171,14 +213,14 @@ GitHub → your repo → **Settings → Secrets and variables → Actions → Va
 | `ENTRA_TENANT_ID` | Step 6 |
 | `GA_MEASUREMENT_ID` | Step 1d |
 
-Optional variables, only if you hit the problems in the troubleshooting section:
+Optional variables. The defaults match the current deployment, where the three location variables are also set explicitly to the same values:
 
-| Variable | Default | Use when |
+| Variable | Default | Change it when |
 |---|---|---|
 | `AZURE_LOCATION` | `northeurope` | Your subscription only allows some regions |
-| `AZURE_COSMOS_LOCATION` | `swedencentral` | Cosmos DB says the region has no capacity |
-| `AZURE_SWA_LOCATION` | `eastus2` | Must be one of westeurope, eastus2, centralus, westus2, eastasia |
-| `COSMOS_FREE_TIER` | `true` | Set to `false` if the free tier is already used in your subscription (uses serverless, still cents) |
+| `AZURE_COSMOS_LOCATION` | `swedencentral` | Cosmos DB reports that the region has no capacity |
+| `AZURE_SWA_LOCATION` | `eastus2` | Your subscription does not allow this region. Must be one of westeurope, eastus2, centralus, westus2, eastasia |
+| `COSMOS_FREE_TIER` | `true` | Set to `false` if the free tier is already used in your subscription (uses serverless billing, which has no free tier but costs little at this usage) |
 
 With `gh`, you can set any variable like this: `gh variable set GA_MEASUREMENT_ID -b G-XXXXXXXXXX`
 
@@ -196,22 +238,24 @@ GitHub → **Actions → Deploy (main) → Run workflow**. It takes about 10–1
 4. Deploy API and run `/api/health`
 5. Build and upload the front end
 
-The job summary shows the URL, e.g. `https://nice-sand-0a1b2c3d4.azurestaticapps.net`.
+The job summary shows the URL. The current deployment is at <https://kind-field-0e4aa820f.6.azurestaticapps.net/>.
 
 ---
 
 ## Step 9 – Allow sign-in from the deployed site
+
+> **Already done for the current deployment.** The redirect URI below is registered in Entra ID and the GA4 Web Data Stream is configured. Repeat this step only if the Static Web App gets a new URL, for example after a tear-down and redeployment.
 
 Edit `infra/entra/terraform.tfvars`:
 
 ```hcl
 spa_redirect_uris = [
   "http://localhost:5173/",
-  "https://nice-sand-0a1b2c3d4.azurestaticapps.net/",   # your URL, with the trailing slash
+  "https://kind-field-0e4aa820f.6.azurestaticapps.net/",   # the live site, with the trailing slash
 ]
 ```
 
-Then run `terraform apply` in `infra/entra`. Also update the GA4 data stream URL (*Admin → Data streams*) and the **Live app** line at the top of `README.md`.
+Then run `terraform apply` in `infra/entra`. For a new URL, also update the GA4 Web Data Stream (*Admin → Data streams*) and the **Live app** line at the top of `README.md`.
 
 Open the site → **Sign in** → accept the consent prompt → create a report with a photo. A few seconds later the thumbnail appears: the Lambda ran on AWS and updated Cosmos DB on Azure.
 
@@ -227,46 +271,52 @@ Open the site → **Sign in** → accept the consent prompt → create a report 
 | GA4 custom event | analytics.google.com → **Reports → Realtime**, "Event count by Event name" card shows `upload_photo`, `report_created`… (or *Admin → DebugView*) |
 | Terraform | `infra/azure`, `infra/aws`, remote state in the storage account / S3 bucket |
 | Pipeline | Create a branch, change something (e.g. a text in `frontend/index.html`), open a PR → the plan comments appear → merge → Deploy runs |
-| Secrets in the vault | Portal → **Key Vault → Secrets** (see note below); Function App → *Environment variables* shows only `@Microsoft.KeyVault(...)` references with green ticks; AWS console → **Secrets Manager** |
+| Secrets in the vault | Portal → **Key Vault → Secrets** (see note below); Function App → *Environment variables* shows the secret settings as `@Microsoft.KeyVault(...)` references with green ticks; AWS console → **Secrets Manager** |
 | Costs | Azure **Cost Management → Cost analysis**; AWS **Billing → Bills** / Cost Explorer |
 
 > To *see* the Key Vault secrets in the portal you need data-plane access yourself:
 > ```bash
+> export MSYS_NO_PATHCONV=1      # Git Bash only: do not rewrite the scope path
 > az role assignment create --role "Key Vault Secrets User" \
->   --assignee $(az ad signed-in-user show --query id -o tsv) \
->   --scope $(az keyvault show -n kv-lostfound-<suffix> --query id -o tsv)
+>   --assignee "$(az ad signed-in-user show --query id -o tsv | tr -d '\r')" \
+>   --scope "$(az keyvault show -n kv-lostfound-<suffix> --query id -o tsv | tr -d '\r')"
 > ```
+> Do not show secret values in the recording.
 
 ---
 
-## Step 11 – Fill in the README blanks
+## Step 11 – Complete the pending README items
 
-Search `README.md` for `TODO`:
+The **Live app** URL is already filled in. Search `README.md` for `PENDING` and `TODO`:
 
-1. **Live app** URL (Step 8).
-2. **Demo video** link: YouTube *Unlisted*, OneDrive or Google Drive with "anyone with the link".
-3. **Cost screenshots**: save them as `docs/cost-azure.png` and `docs/cost-aws.png`.
-4. **Team and contributions** table.
+1. **Demo video** link: YouTube *Unlisted*, OneDrive or Google Drive with "anyone with the link".
+2. **Cost screenshots**: replace the early versions of `docs/cost-azure.png` and `docs/cost-aws.png` after a few days, using the real billing pages (Step 10). In AWS Cost Explorer, set the date range to include the deployment month (December 2026), because the default range can leave out the current month. Hide account IDs and e-mail addresses. Then update the text next to the images.
 
 Commit and push. Pushes that only change `.md` files and `docs/` don't trigger a deployment.
 
 ---
 
-## Step 12 – Tear down after recording
+## Step 12 – Tear down after the demo and grading
+
+> This takes the live site offline. Wait until the grader no longer needs the URL and the cost screenshots are saved.
 
 GitHub → **Actions → Destroy environment → Run workflow** → type `destroy`.
-This removes everything Terraform created on both clouds. The bootstrap resources (state storage, OIDC identities, budgets) stay and cost almost nothing. To remove those too, after grading:
+This removes everything the `infra/aws` and `infra/azure` stacks created. The Entra ID app registration and the bootstrap resources (state storage, OIDC identities, budgets) stay and cost almost nothing. To remove those too, run these commands from the project folder. Destroy `infra/entra` first, because its state is in the storage account that the next command deletes:
 
 ```bash
+(cd infra/entra && terraform destroy)
 az group delete -n rg-lostfound-tfstate
 aws s3 rb s3://lostfound-tfstate-<account-id> --force   # versioned: empty all versions first in the console
 aws iam detach-role-policy --role-name lostfound-github-actions --policy-arn arn:aws:iam::aws:policy/PowerUserAccess
 aws iam detach-role-policy --role-name lostfound-github-actions --policy-arn arn:aws:iam::aws:policy/IAMFullAccess
 aws iam delete-role --role-name lostfound-github-actions
-cd infra/entra && terraform destroy
+# only if no other project in the account uses GitHub OIDC:
+aws iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com
 ```
 
-You can redeploy any time with **Deploy (main) → Run workflow**.
+Delete the two budgets in the Azure and AWS consoles, and the GA4 property in Google Analytics, if you no longer need them.
+
+As long as the bootstrap resources and the app registration still exist, you can redeploy with **Deploy (main) → Run workflow**. The new Static Web App gets a different URL, so repeat Step 9.
 
 ---
 
@@ -276,9 +326,12 @@ You can redeploy any time with **Deploy (main) → Run workflow**.
 |---|---|
 | `RequestDisallowedByPolicy` / region not allowed | Azure for Students limits regions. Portal → *Policy* → *Assignments* shows the allowed list. Set `AZURE_LOCATION` (and `AZURE_SWA_LOCATION`) to an allowed region. |
 | Cosmos DB: "free tier already used" | Set `COSMOS_FREE_TIER=false`. |
-| Cosmos DB: "high demand in region" | Set `AZURE_COSMOS_LOCATION` to a region that accepts your subscription, e.g. `swedencentral`. The failed attempt leaves an unusable account behind (`provisioningState: Failed`) that is not in the Terraform state: check it with `az cosmosdb show`, then delete that failed account before redeploying. Do not import it. |
+| Cosmos DB: "high demand in region" | Set `AZURE_COSMOS_LOCATION` to a region that accepts your subscription, e.g. `swedencentral`. The failed attempt can leave an unusable account behind (`provisioningState: Failed`) that is not in the Terraform state, and the next run then stops with "already exists … needs to be imported". This happened during the first deployment of this project. Check the account with `az cosmosdb show`, then delete that failed account before redeploying. Do not import it. |
 | AWS plan fails on a PR before the first deployment | The AWS stack reads the Azure resources, so deploy once (Step 8) before opening PRs. |
 | `AADSTS50011` redirect URI mismatch | Do Step 9. The URI must match exactly, including the trailing `/`. |
+| `AADSTS50020` / account does not exist in the tenant | The app is single-tenant. Add the account as a user or guest in the tenant (Step 6). |
+| GitHub Actions cannot log in to Azure or AWS (no matching federated identity / not authorized to assume the role) | The OIDC subject is not registered. Compare the subject in the error or log with the federated credentials and the IAM trust policy (Step 5). |
+| `terraform plan` (Azure) always shows an in-place change of the Function App | Expected and harmless: the provider does not read back the empty `AzureWebJobsStorage` setting (see `infra/azure/function.tf`). |
 | `AADSTS65001` / consent required | Accept the consent prompt. If your tenant blocks user consent, an admin must grant consent: *Entra ID → App registrations → Lost & Found Campus → API permissions → Grant admin consent*. |
 | API returns 401 | Check that `ENTRA_CLIENT_ID`/`ENTRA_TENANT_ID` match the app registration, then redeploy. |
 | API returns 500 right after the first deploy | Key Vault references can take a few minutes. Function App → *Environment variables* should show green ticks; restart the app if needed. |
