@@ -1,0 +1,196 @@
+# Merge to main: apply Terraform on both clouds, then deploy the API and the web app.
+name: Deploy (main)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.13.4"
+  NODE_VERSION: "22"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+  TF_VAR_name_suffix: ${{ vars.NAME_SUFFIX }}
+  TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+  TF_VAR_entra_client_id: ${{ vars.ENTRA_CLIENT_ID }}
+  TF_VAR_entra_tenant_id: ${{ vars.ENTRA_TENANT_ID }}
+  # Optional overrides (leave the GitHub variables unset to use the defaults)
+  TF_VAR_location: ${{ vars.AZURE_LOCATION || 'westeurope' }}
+  TF_VAR_cosmos_location: ${{ vars.AZURE_COSMOS_LOCATION || vars.AZURE_LOCATION || 'westeurope' }}
+  TF_VAR_swa_location: ${{ vars.AZURE_SWA_LOCATION || 'westeurope' }}
+  TF_VAR_cosmos_free_tier: ${{ vars.COSMOS_FREE_TIER || 'true' }}
+
+jobs:
+  test:
+    name: App tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci && npm test
+        working-directory: api
+      - run: npm ci && npm test
+        working-directory: lambdas/thumbnail
+
+  azure-infra:
+    name: Terraform apply - Azure
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/azure
+    outputs:
+      resource_group: ${{ steps.out.outputs.resource_group }}
+      function_app: ${{ steps.out.outputs.function_app }}
+      api_base_url: ${{ steps.out.outputs.api_base_url }}
+      static_web_app: ${{ steps.out.outputs.static_web_app }}
+      static_web_app_url: ${{ steps.out.outputs.static_web_app_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Terraform init
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=azure.tfstate" \
+            -backend-config="use_azuread_auth=true"
+      - name: Terraform apply
+        run: terraform apply -input=false -auto-approve
+      - name: Read outputs
+        id: out
+        run: |
+          echo "resource_group=$(terraform output -raw resource_group_name)" >> "$GITHUB_OUTPUT"
+          echo "function_app=$(terraform output -raw function_app_name)" >> "$GITHUB_OUTPUT"
+          echo "api_base_url=$(terraform output -raw api_base_url)" >> "$GITHUB_OUTPUT"
+          echo "static_web_app=$(terraform output -raw static_web_app_name)" >> "$GITHUB_OUTPUT"
+          echo "static_web_app_url=$(terraform output -raw static_web_app_url)" >> "$GITHUB_OUTPUT"
+
+  aws-infra:
+    name: Terraform apply - AWS
+    needs: azure-infra
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install Lambda production dependencies
+        working-directory: lambdas/thumbnail
+        run: npm ci --omit=dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: Terraform init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TFSTATE_S3_BUCKET }}" \
+            -backend-config="key=aws.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+      - name: Terraform apply
+        run: terraform apply -input=false -auto-approve
+
+  deploy-api:
+    name: Deploy API (Azure Functions)
+    needs: [azure-infra, aws-infra]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install production dependencies
+        working-directory: api
+        run: npm ci --omit=dev
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy to Flex Consumption
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ needs.azure-infra.outputs.function_app }}
+          package: api
+          sku: flexconsumption
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "${{ needs.azure-infra.outputs.api_base_url }}/health"; then exit 0; fi
+            sleep 10
+          done
+          echo "API health check failed" && exit 1
+
+  deploy-web:
+    name: Deploy web (Static Web Apps)
+    needs: [azure-infra, deploy-api]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+        env:
+          VITE_ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          VITE_ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
+          VITE_API_BASE_URL: ${{ needs.azure-infra.outputs.api_base_url }}
+          VITE_GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # The deployment token is fetched at run time with the OIDC identity and masked;
+      # it is never stored as a GitHub secret.
+      - name: Get Static Web Apps deployment token
+        id: swa
+        run: |
+          TOKEN=$(az staticwebapp secrets list \
+            --name "${{ needs.azure-infra.outputs.static_web_app }}" \
+            --resource-group "${{ needs.azure-infra.outputs.resource_group }}" \
+            --query "properties.apiKey" -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+      - name: Upload to Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          action: upload
+          app_location: frontend/dist
+          skip_app_build: true
+          skip_api_build: true
+      - name: Summary
+        run: echo "### Deployed to ${{ needs.azure-infra.outputs.static_web_app_url }}" >> "$GITHUB_STEP_SUMMARY"

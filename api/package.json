@@ -1,0 +1,22 @@
+{
+  "name": "lostfound-api",
+  "version": "1.0.0",
+  "description": "Lost & Found API - Azure Functions (Node.js, v4 programming model)",
+  "type": "module",
+  "main": "src/functions/*.js",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "func start",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.700.0",
+    "@aws-sdk/s3-request-presigner": "^3.700.0",
+    "@azure/cosmos": "^4.2.0",
+    "@azure/functions": "^4.6.0",
+    "jose": "^6.0.0"
+  }
+}

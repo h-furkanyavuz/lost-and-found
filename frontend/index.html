@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Campus Lost & Found - report and recover lost belongings." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Campus Lost &amp; Found</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Campus Lost & Found home">
+        <img src="/favicon.svg" alt="" width="28" height="28" />
+        <span>Campus Lost &amp; Found</span>
+      </a>
+      <nav class="tabs" id="tabs" hidden>
+        <button data-view="browse" class="tab active">Browse</button>
+        <button data-view="report" class="tab">Report an item</button>
+        <button data-view="mine" class="tab">My reports</button>
+      </nav>
+      <div class="user" id="user-box">
+        <span id="user-name"></span>
+        <button id="btn-signin" class="btn primary">Sign in with Microsoft</button>
+        <button id="btn-signout" class="btn ghost" hidden>Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Landing (signed out) -->
+      <section id="view-landing" class="view landing">
+        <h1>Lost something on campus?<br />Found something that isn't yours?</h1>
+        <p>Report lost and found belongings, add a photo, search what others posted and get things back to their owners.</p>
+        <button id="btn-signin-hero" class="btn primary big">Sign in with your university account</button>
+        <ul class="features">
+          <li><strong>Report</strong> lost or found items with a photo and the place where it happened.</li>
+          <li><strong>Search</strong> by keyword, category or status.</li>
+          <li><strong>Contact</strong> the person who posted and mark items as recovered.</li>
+        </ul>
+      </section>
+
+      <!-- Browse / My reports -->
+      <section id="view-browse" class="view" hidden>
+        <form id="filters" class="filters">
+          <input type="search" name="q" placeholder="Search title, description or place…" aria-label="Search" />
+          <select name="type" aria-label="Type">
+            <option value="">Lost &amp; found</option>
+            <option value="lost">Lost</option>
+            <option value="found">Found</option>
+          </select>
+          <select name="category" aria-label="Category" id="filter-category">
+            <option value="">All categories</option>
+          </select>
+          <select name="status" aria-label="Status">
+            <option value="open">Open</option>
+            <option value="recovered">Recovered</option>
+            <option value="">Any status</option>
+          </select>
+          <button class="btn primary" type="submit">Search</button>
+        </form>
+        <p id="list-info" class="muted"></p>
+        <div id="cards" class="cards"></div>
+      </section>
+
+      <!-- Report form -->
+      <section id="view-report" class="view" hidden>
+        <form id="report-form" class="panel form">
+          <h2>Report an item</h2>
+          <fieldset class="segmented">
+            <legend>What happened?</legend>
+            <label><input type="radio" name="type" value="lost" checked /> I lost something</label>
+            <label><input type="radio" name="type" value="found" /> I found something</label>
+          </fieldset>
+          <label>Title <input name="title" maxlength="80" required placeholder="e.g. Black Lenovo laptop charger" /></label>
+          <div class="row">
+            <label>Category <select name="category" id="form-category"></select></label>
+            <label>Date <input type="date" name="eventDate" /></label>
+          </div>
+          <label>Location <input name="location" maxlength="120" required placeholder="e.g. Library, 2nd floor, near the printers" /></label>
+          <label>Description <textarea name="description" maxlength="1000" rows="4" placeholder="Colour, brand, distinguishing marks…"></textarea></label>
+          <label>How can people contact you? <input name="contact" maxlength="120" placeholder="Email or phone" /></label>
+          <label class="file">Photo (JPEG or PNG, max 8 MB)
+            <input type="file" name="photo" accept="image/jpeg,image/png" />
+          </label>
+          <img id="photo-preview" class="preview" alt="" hidden />
+          <div class="actions">
+            <button class="btn primary" type="submit" id="btn-submit">Publish report</button>
+            <span id="form-status" class="muted" role="status"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <dialog id="detail" class="detail">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <div id="detail-body"></div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <footer class="footer">
+      Front end &amp; API on Microsoft Azure · Photos &amp; thumbnails on AWS · Analytics by Google
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

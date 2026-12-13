@@ -1,0 +1,36 @@
+# dependencies / builds
+node_modules/
+dist/
+build/
+*.zip
+.build/
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*.auto.tfvars
+terraform.tfvars
+backend-*.hcl
+!*.example
+
+# env / secrets – never commit
+.env
+.env.*
+!.env.example
+local.settings.json
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.lostfound-*.json

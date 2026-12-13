@@ -1,0 +1,5 @@
+# Only needed when you run Terraform locally - CI passes these as TF_VAR_* environment variables.
+name_suffix     = "abc123"
+entra_client_id = "00000000-0000-0000-0000-000000000000"
+entra_tenant_id = "00000000-0000-0000-0000-000000000000"
+# cosmos_free_tier = false   # if the Cosmos DB free tier is already used in your subscription

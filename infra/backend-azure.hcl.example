@@ -1,0 +1,6 @@
+# Copy to infra/backend-azure.hcl (git-ignored) for local runs.
+# Values are printed by scripts/bootstrap-azure.sh.
+resource_group_name  = "rg-lostfound-tfstate"
+storage_account_name = "stlftfstateXXXXX"
+container_name       = "tfstate"
+use_azuread_auth     = true

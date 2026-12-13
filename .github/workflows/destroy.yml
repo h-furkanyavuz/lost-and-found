@@ -1,0 +1,84 @@
+# Manual: tear everything down after the demo recording (keeps the cost at zero).
+# The state storage, OIDC identities and budgets from scripts/bootstrap-*.sh are kept.
+name: Destroy environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "destroy" to delete all cloud resources'
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.13.4"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+  TF_VAR_name_suffix: ${{ vars.NAME_SUFFIX }}
+  TF_VAR_aws_region: ${{ vars.AWS_REGION }}
+  TF_VAR_entra_client_id: ${{ vars.ENTRA_CLIENT_ID }}
+  TF_VAR_entra_tenant_id: ${{ vars.ENTRA_TENANT_ID }}
+  # Optional overrides (leave the GitHub variables unset to use the defaults)
+  TF_VAR_location: ${{ vars.AZURE_LOCATION || 'westeurope' }}
+  TF_VAR_cosmos_location: ${{ vars.AZURE_COSMOS_LOCATION || vars.AZURE_LOCATION || 'westeurope' }}
+  TF_VAR_swa_location: ${{ vars.AZURE_SWA_LOCATION || 'westeurope' }}
+  TF_VAR_cosmos_free_tier: ${{ vars.COSMOS_FREE_TIER || 'true' }}
+
+jobs:
+  destroy-aws:
+    if: github.event.inputs.confirm == 'destroy'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --omit=dev
+        working-directory: lambdas/thumbnail
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TFSTATE_S3_BUCKET }}" \
+            -backend-config="key=aws.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+      - run: terraform destroy -input=false -auto-approve
+
+  destroy-azure:
+    needs: destroy-aws
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/azure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=azure.tfstate" \
+            -backend-config="use_azuread_auth=true"
+      - run: terraform destroy -input=false -auto-approve

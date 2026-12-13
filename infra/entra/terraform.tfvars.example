@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (git-ignored) and edit.
+sign_in_audience = "AzureADMyOrg"
+spa_redirect_uris = [
+  "http://localhost:5173/",
+  # "https://<your-static-web-app>.azurestaticapps.net/",   <-- add after first deploy
+]

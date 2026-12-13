@@ -1,0 +1,3 @@
+# Only needed when you run Terraform locally - CI passes these as TF_VAR_* environment variables.
+name_suffix = "abc123"
+aws_region  = "eu-north-1"

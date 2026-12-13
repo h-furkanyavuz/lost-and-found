@@ -1,0 +1,20 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "COSMOS_ENDPOINT": "https://cosmos-lostfound-<suffix>.documents.azure.com:443/",
+    "COSMOS_KEY": "<copy from Key Vault - never commit local.settings.json>",
+    "COSMOS_DATABASE": "lostfound",
+    "COSMOS_CONTAINER": "reports",
+    "S3_BUCKET": "lostfound-media-<suffix>",
+    "S3_REGION": "eu-north-1",
+    "S3_ACCESS_KEY_ID": "<copy from Key Vault>",
+    "S3_SECRET_ACCESS_KEY": "<copy from Key Vault>",
+    "ENTRA_CLIENT_ID": "<client id>",
+    "ENTRA_TENANT_ID": "<tenant id>"
+  },
+  "Host": {
+    "CORS": "http://localhost:5173"
+  }
+}
