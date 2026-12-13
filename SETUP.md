@@ -175,9 +175,9 @@ Optional variables, only if you hit the problems in the troubleshooting section:
 
 | Variable | Default | Use when |
 |---|---|---|
-| `AZURE_LOCATION` | `westeurope` | Your subscription only allows some regions |
-| `AZURE_COSMOS_LOCATION` | = `AZURE_LOCATION` | Cosmos DB says the region has no capacity |
-| `AZURE_SWA_LOCATION` | `westeurope` | Must be one of westeurope, eastus2, centralus, westus2, eastasia |
+| `AZURE_LOCATION` | `northeurope` | Your subscription only allows some regions |
+| `AZURE_COSMOS_LOCATION` | `swedencentral` | Cosmos DB says the region has no capacity |
+| `AZURE_SWA_LOCATION` | `eastus2` | Must be one of westeurope, eastus2, centralus, westus2, eastasia |
 | `COSMOS_FREE_TIER` | `true` | Set to `false` if the free tier is already used in your subscription (uses serverless, still cents) |
 
 With `gh`, you can set any variable like this: `gh variable set GA_MEASUREMENT_ID -b G-XXXXXXXXXX`
@@ -276,7 +276,7 @@ You can redeploy any time with **Deploy (main) → Run workflow**.
 |---|---|
 | `RequestDisallowedByPolicy` / region not allowed | Azure for Students limits regions. Portal → *Policy* → *Assignments* shows the allowed list. Set `AZURE_LOCATION` (and `AZURE_SWA_LOCATION`) to an allowed region. |
 | Cosmos DB: "free tier already used" | Set `COSMOS_FREE_TIER=false`. |
-| Cosmos DB: "high demand in region" | Set `AZURE_COSMOS_LOCATION`, e.g. `northeurope` or `swedencentral`. |
+| Cosmos DB: "high demand in region" | Set `AZURE_COSMOS_LOCATION` to a region that accepts your subscription, e.g. `swedencentral`. The failed attempt leaves an unusable account behind (`provisioningState: Failed`) that is not in the Terraform state: check it with `az cosmosdb show`, then delete that failed account before redeploying. Do not import it. |
 | AWS plan fails on a PR before the first deployment | The AWS stack reads the Azure resources, so deploy once (Step 8) before opening PRs. |
 | `AADSTS50011` redirect URI mismatch | Do Step 9. The URI must match exactly, including the trailing `/`. |
 | `AADSTS65001` / consent required | Accept the consent prompt. If your tenant blocks user consent, an admin must grant consent: *Entra ID → App registrations → Lost & Found Campus → API permissions → Grant admin consent*. |

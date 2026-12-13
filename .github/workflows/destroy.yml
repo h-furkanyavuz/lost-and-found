@@ -28,9 +28,9 @@ env:
   TF_VAR_entra_client_id: ${{ vars.ENTRA_CLIENT_ID }}
   TF_VAR_entra_tenant_id: ${{ vars.ENTRA_TENANT_ID }}
   # Optional overrides (leave the GitHub variables unset to use the defaults)
-  TF_VAR_location: ${{ vars.AZURE_LOCATION || 'westeurope' }}
-  TF_VAR_cosmos_location: ${{ vars.AZURE_COSMOS_LOCATION || vars.AZURE_LOCATION || 'westeurope' }}
-  TF_VAR_swa_location: ${{ vars.AZURE_SWA_LOCATION || 'westeurope' }}
+  TF_VAR_location: ${{ vars.AZURE_LOCATION || 'northeurope' }}
+  TF_VAR_cosmos_location: ${{ vars.AZURE_COSMOS_LOCATION || 'swedencentral' }}
+  TF_VAR_swa_location: ${{ vars.AZURE_SWA_LOCATION || 'eastus2' }}
   TF_VAR_cosmos_free_tier: ${{ vars.COSMOS_FREE_TIER || 'true' }}
 
 jobs:

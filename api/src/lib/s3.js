@@ -8,6 +8,9 @@ function s3() {
   if (!client) {
     client = new S3Client({
       region: process.env.S3_REGION,
+      // By default the SDK signs the CRC32 of an empty body into presigned PUT URLs,
+      // so S3 would reject the photo the browser sends.
+      requestChecksumCalculation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: process.env.S3_ACCESS_KEY_ID,
         secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,

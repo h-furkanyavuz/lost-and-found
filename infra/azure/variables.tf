@@ -10,19 +10,19 @@ variable "name_suffix" {
 variable "location" {
   description = "Azure region for most resources."
   type        = string
-  default     = "westeurope"
+  default     = "northeurope"
 }
 
 variable "cosmos_location" {
-  description = "Region of Cosmos DB (change it if the main region has no capacity)."
+  description = "Region of Cosmos DB (separate from location: North/West Europe are capacity-restricted for this subscription)."
   type        = string
-  default     = "westeurope"
+  default     = "swedencentral"
 }
 
 variable "swa_location" {
   description = "Static Web Apps is only offered in a few regions (westeurope, eastus2, centralus, westus2, eastasia)."
   type        = string
-  default     = "westeurope"
+  default     = "eastus2"
 }
 
 variable "cosmos_free_tier" {
@@ -44,7 +44,7 @@ variable "entra_tenant_id" {
 variable "aws_region" {
   description = "AWS region of the media bucket."
   type        = string
-  default     = "eu-central-1"
+  default     = "eu-north-1"
 }
 
 variable "extra_cors_origins" {

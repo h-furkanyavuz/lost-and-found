@@ -54,6 +54,12 @@ resource "azuread_application" "lostfound" {
       name = "email"
     }
   }
+
+  # Managed by azuread_application_identifier_uri below. Without this, any later change
+  # to the app (e.g. adding a redirect URI) would remove api://<client-id> and break sign-in.
+  lifecycle {
+    ignore_changes = [identifier_uris]
+  }
 }
 
 # Application ID URI api://<client-id> (separate resource to avoid a self reference)
