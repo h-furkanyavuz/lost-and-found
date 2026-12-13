@@ -68,6 +68,10 @@ resource "azurerm_function_app_flex_consumption" "api" {
   }
 
   site_config {
+    # Key Vault reference. Set here and not in app_settings, because the provider reads
+    # the setting back into this attribute (app_settings would show drift on every plan).
+    application_insights_connection_string = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=appinsights-connection-string)"
+
     cors {
       allowed_origins     = concat(["https://${azurerm_static_web_app.web.default_host_name}"], var.extra_cors_origins)
       support_credentials = false
@@ -75,14 +79,18 @@ resource "azurerm_function_app_flex_consumption" "api" {
   }
 
   app_settings = {
-    # Identity-based host storage: no connection string anywhere
+    # Identity-based host storage: no connection string anywhere.
+    # The azurerm provider always writes an AzureWebJobsStorage connection string with an
+    # empty AccountKey, and the Functions host prefers it over __accountName. The explicit
+    # empty value overrides it. (The provider does not read this key back, so plans keep
+    # showing it as a harmless in-place change.)
+    AzureWebJobsStorage              = ""
     AzureWebJobsStorage__accountName = azurerm_storage_account.func.name
 
     # Secrets: Key Vault references, resolved by the platform with the managed identity
-    APPLICATIONINSIGHTS_CONNECTION_STRING = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=appinsights-connection-string)"
-    COSMOS_KEY                            = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=cosmos-key)"
-    S3_ACCESS_KEY_ID                      = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=s3-access-key-id)"
-    S3_SECRET_ACCESS_KEY                  = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=s3-secret-access-key)"
+    COSMOS_KEY           = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=cosmos-key)"
+    S3_ACCESS_KEY_ID     = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=s3-access-key-id)"
+    S3_SECRET_ACCESS_KEY = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=s3-secret-access-key)"
 
     # Plain, non-secret configuration
     COSMOS_ENDPOINT  = azurerm_cosmosdb_account.main.endpoint

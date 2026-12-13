@@ -81,7 +81,9 @@ cat > .lostfound-trust.json <<EOF
 }
 EOF
 if aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
-  aws iam update-assume-role-policy --role-name "$ROLE_NAME" --policy-document file://.lostfound-trust.json
+  # Never overwrite an existing trust policy: it may already contain GitHub's immutable
+  # subject format (repo:<owner>@<id>/<repo>@<id>:...), which this template does not have.
+  echo "   role ${ROLE_NAME} already exists - trust policy left unchanged"
 else
   aws iam create-role --role-name "$ROLE_NAME" --assume-role-policy-document file://.lostfound-trust.json \
     --description "GitHub Actions (OIDC) for the Lost & Found project" >/dev/null

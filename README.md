@@ -157,7 +157,7 @@ Pipeline behaviour:
 
 ## 6. Cost
 
-All services use free tiers or scale to zero. Region: West Europe (Azure), eu-north-1 (AWS).
+All services use free tiers or scale to zero. Regions: North Europe (Azure), Sweden Central (Cosmos DB), East US 2 (Static Web Apps), eu-north-1 (AWS).
 
 | Service | Pricing / free allowance | Expected usage | Est. monthly cost |
 |---|---|---|---|

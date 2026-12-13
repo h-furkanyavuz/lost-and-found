@@ -23,7 +23,7 @@ export MSYS_NO_PATHCONV=1   # stop Git Bash rewriting "/subscriptions/..." into 
 : "${GITHUB_REPO:?Set GITHUB_REPO=<github-user>/<repo-name>}"
 : "${NAME_SUFFIX:?Set NAME_SUFFIX to 3-8 lowercase letters/digits, e.g. abc123}"
 : "${BUDGET_EMAIL:?Set BUDGET_EMAIL to the address that receives budget alerts}"
-LOCATION="${LOCATION:-westeurope}"
+LOCATION="${LOCATION:-northeurope}"
 BUDGET_AMOUNT="${BUDGET_AMOUNT:-5}"
 
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
